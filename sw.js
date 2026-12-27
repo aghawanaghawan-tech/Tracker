@@ -1,5 +1,5 @@
 // Naikkan nomor versi setiap kali file aplikasi berubah.
-const CACHE = 'keuangan-v12';
+const CACHE = 'keuangan-v16';
 // Jangan masukkan './' : folder ini tidak punya index.html, hasilnya 404 dan
 // cache.addAll() akan menggagalkan seluruh instalasi mode offline.
 const FILES = ['./finance-tracker.html', './manifest.json', './icon.png'];
