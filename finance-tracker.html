@@ -1074,7 +1074,8 @@ html{background:var(--bg);}
       <div class="form-group"><label class="form-label" for="depDue">Jatuh tempo</label><input class="form-input" type="date" id="depDue" onchange="calcDeposito()"></div>
     </div>
     <div class="form-group"><label class="form-label" for="depRate">Bunga per tahun (%)</label><input class="form-input" type="text" inputmode="decimal" id="depRate" placeholder="5,5" oninput="fmtDepRate(this);calcDeposito()"></div>
-    <div class="est" id="depCalcBlock" style="display:none"><div>Bunga kotor per tahun<b id="calcGross"></b></div><div>Pajak bunga 20%<b id="calcTax"></b></div><div>Bunga bersih per bulan<b id="calcMonthly"></b></div><div>Bersih sampai jatuh tempo<b id="calcTotal"></b></div></div>
+    <div class="form-group"><label class="form-label" for="depTax">Pajak bunga</label><select class="form-select" id="depTax" onchange="this._m=true;calcDeposito()"><option value="1">Dipotong 20%</option><option value="0">Tidak dipotong</option></select><div class="form-hint">Umumnya bebas pajak kalau total simpanan di bank itu tidak lebih dari Rp7,5 juta.</div></div>
+    <div class="est" id="depCalcBlock" style="display:none"><div>Bunga kotor per tahun<b id="calcGross"></b></div><div>Pajak bunga<b id="calcTax"></b></div><div>Bunga bersih per bulan<b id="calcMonthly"></b></div><div>Bersih sampai jatuh tempo<b id="calcTotal"></b></div></div>
   </div>
   <div class="form-group" id="depAccW">
     <label class="form-label">Dana diambil dari</label>
@@ -1250,9 +1251,12 @@ function fmtDepRate(el){
   if(pts.length>2) v=pts[0]+'.'+pts.slice(1).join('');
   el.value=v;
 }
+// Simpanan sampai Rp7,5 juta umumnya tidak dipotong pajak bunga; pilihan manual selalu menang
+function smallDep(v,cur){ return cur==='IDR'&&v>0&&v<=7.5e6; }
+function taxSel(id,no,ch){ return '<select class="form-select" id="'+id+'"'+(ch?' onchange="'+ch+'"':'')+'><option value="1">Dipotong 20%</option><option value="0"'+(no?' selected':'')+'>Tidak dipotong</option></select>'; }
 function calcDeposito(){
   if(document.getElementById('invType').value!=='deposito') return;
-  const pokok=parseFmt(document.getElementById('invCost').value)||0;
+  const pokok=parseFmt(document.getElementById('invCost').value)||0, tx=gid('depTax'); if(!tx._m) tx.value=smallDep(pokok,gid('invCur').value)?'0':'1'; const cut=tx.value==='1'?.2:0;
   const rateStr=(document.getElementById('depRate').value||'').replace(',','.');
   const rate=parseFloat(rateStr)||0;
   const block=document.getElementById('depCalcBlock');
@@ -1260,7 +1264,7 @@ function calcDeposito(){
   if(!pokok||!rate){ block.style.display='none'; return; }
   block.style.display='block';
   const grossAnnual=pokok*rate/100;
-  const taxAnnual=grossAnnual*0.2;
+  const taxAnnual=grossAnnual*cut;
   const netAnnual=grossAnnual-taxAnnual;
   const monthly=netAnnual/12;
   let totalNet=netAnnual;
@@ -1268,10 +1272,10 @@ function calcDeposito(){
   const due=document.getElementById('depDue').value;
   if(open&&due){
     const days=(new Date(due)-new Date(open))/(1000*60*60*24);
-    if(days>0) totalNet=pokok*(rate/100)*(days/365)*0.8;
+    if(days>0) totalNet=pokok*(rate/100)*(days/365)*(1-cut);
   }
   document.getElementById('calcGross').textContent=fmtC(grossAnnual,gid('invCur').value);
-  document.getElementById('calcTax').textContent='-'+fmtC(taxAnnual,gid('invCur').value);
+  document.getElementById('calcTax').textContent=cut?'-'+fmtC(taxAnnual,gid('invCur').value):'Tidak dipotong';
   document.getElementById('calcMonthly').textContent=fmtC(monthly,gid('invCur').value);
   document.getElementById('calcTotal').textContent=fmtC(totalNet,gid('invCur').value);
 }
@@ -1808,7 +1812,7 @@ function openAddInv(){
   const cb=document.getElementById('depCalcBlock'); if(cb) cb.style.display='none';
   document.getElementById('depOpen').value='';
   document.getElementById('depDue').value='';
-  document.getElementById('depRate').value='';
+  document.getElementById('depRate').value=''; gid('depTax')._m=false; gid('depTax').value='1';
   document.getElementById('btnDelInv').style.display='none';
   popDepAccSel(); gid('depAccW').style.display='block';
   openSheet('invOvl');
@@ -1833,6 +1837,7 @@ function openEditInv(id){
     document.getElementById('depDue').value=inv.depDue||'';
     document.getElementById('depRate').value=inv.depRate||'';
   }
+  gid('depTax')._m=isD; gid('depTax').value=inv.noTax?'0':'1';
   document.getElementById('btnDelInv').style.display='block'; calcDeposito();
   openSheet('invOvl');
 }
@@ -1851,7 +1856,7 @@ function saveInv(){
   if(type==='deposito'){
     obj.depOpen=document.getElementById('depOpen').value;
     obj.depDue=document.getElementById('depDue').value;
-    obj.depRate=parseFloat(document.getElementById('depRate').value)||0;
+    obj.depRate=parseFloat(document.getElementById('depRate').value)||0; obj.noTax=gid('depTax').value==='0';
   }
   const src=document.getElementById('depAcc').value;
   if(!editInvId&&src&&cost>0){
@@ -2425,7 +2430,7 @@ function invMove(t,k){ const i=S.investments.find(v=>v.id===t.invId); if(i){ i.c
 function setInvDelta(t,v){ const i=S.investments.find(x=>x.id===t.invId); t.invC=i.since&&t.date<i.since?0:v; t.invV=t.invC&&!(i.valD&&t.date<i.valD)?v:0; }
 function conv(amt,from,to){ return from===to?amt:toIDR(amt,from)/toIDR(1,to); }
 function contrib(ym){ return S.transactions.reduce((s,t)=>s+(ymOf(t.date)===ym&&(t.type==='transfer'&&String(t.toAcc).startsWith('dep_')||t.type==='out'&&t.cat==='investasi')?txIDR(t):0),0); }
-function depNet(i){ if(!i.depOpen||!i.depDue||!i.depRate) return 0; const d=(Date.parse(i.depDue)-Date.parse(i.depOpen))/864e5; return d>0?(i.val||i.cost||0)*i.depRate/100*d/365*.8:0; }
+function depNet(i,no){ if(!i.depOpen||!i.depDue||!i.depRate) return 0; const d=(Date.parse(i.depDue)-Date.parse(i.depOpen))/864e5; return d>0?(i.val||i.cost||0)*i.depRate/100*d/365*((no===undefined?i.noTax:no)?1:.8):0; }
 function renderInv(){
   const I=S.investments, V=i=>toIDR(i.val||0,i.cur), tot=I.reduce((s,i)=>s+V(i),0), cost=I.reduce((s,i)=>s+toIDR(i.cost||0,i.cur),0), g=tot-cost;
   gid('invBig').innerHTML=bigIDR(tot);
@@ -2442,7 +2447,7 @@ function renderInv(){
 function openInv(id){
   const i=S.investments.find(x=>x.id===id), p=(i.val||0)-(i.cost||0), n=depNet(i);
   planSheet(i.name,'<div class="kv"><div>Nilai<b>'+fmtC(i.val||0,i.cur)+'</b></div><div>Modal<b>'+fmtC(i.cost||0,i.cur)+'</b></div>'
-    +(i.type==='deposito'?'<div>Jatuh tempo<b>'+(i.depDue?fmtDate(i.depDue):'-')+'</b></div><div>Perkiraan bunga bersih<b>'+fmtC(n,i.cur)+'</b></div>':'<div>Hasil<b class="'+(p<0?'red':'green')+'">'+fmtC(p,i.cur)+'</b></div><div>Persentase<b>'+(i.cost?(p/i.cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'%':'-')+'</b></div>')
+    +(i.type==='deposito'?'<div>Jatuh tempo<b>'+(i.depDue?fmtDate(i.depDue):'-')+'</b></div><div>'+(i.noTax?'Perkiraan bunga, tanpa pajak':'Perkiraan bunga bersih')+'<b>'+fmtC(n,i.cur)+'</b></div>':'<div>Hasil<b class="'+(p<0?'red':'green')+'">'+fmtC(p,i.cur)+'</b></div><div>Persentase<b>'+(i.cost?(p/i.cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'%':'-')+'</b></div>')
     +'</div>'+(i.type==='deposito'&&i.depDue&&(i.val||0)>0?'<div class="info" style="margin-top:14px">'+(dayDiff(i.depDue)<=0?'Deposito ini sudah jatuh tempo.':'Cair '+dayDiff(i.depDue)+' hari lagi.')+'</div><div class="acts" style="margin-top:0"><button class="btn-set" onclick="matureOut(\''+id+'\')">Cairkan beserta bunga</button><button class="btn-ghost" onclick="rollover(\''+id+'\')">Perpanjang</button></div>':'')+'<div class="acts"><button class="btn-set" onclick="openDep(\''+id+'\',1)">Setor</button><button class="btn-ghost" style="background:var(--s2)" onclick="openDep(\''+id+'\',-1)">Cairkan</button><button class="btn-ghost" style="background:var(--s2)" onclick="closeSheet(\'planOvl\');openEditInv(\''+id+'\')">Ubah</button></div>',null);
 }
 function pickDep(){
@@ -2684,22 +2689,30 @@ function payLoan(id){ openPay('l',id); }
 // ============================================================
 // DEPOSITO JATUH TEMPO
 // ============================================================
+let matureTax=null, rollTax=null;
 function matureOut(id){
   const i=S.investments.find(x=>x.id===id), tot=Math.round((i.val||0)+depNet(i));
-  planSheet('Cairkan '+i.name,'<div class="info">Pokok '+fmtC(i.val||0,i.cur)+' ditambah perkiraan bunga bersih '+fmtC(depNet(i),i.cur)+'. Sesuaikan dengan angka dari bank.</div>'+fg('Total diterima','<input class="form-input" style="font-size:22px;font-weight:600" type="text" inputmode="decimal" id="mAmt" value="'+numId(tot)+'" oninput="fmtBal(this)">')
+  planSheet('Cairkan '+i.name,'<div class="info">Pokok '+fmtC(i.val||0,i.cur)+' ditambah perkiraan bunga <span id="mB">'+fmtC(depNet(i),i.cur)+'</span>. Sesuaikan dengan angka dari bank.</div>'+fg('Pajak bunga',taxSel('mTax',i.noTax,'matureTax()'))+fg('Total diterima','<input class="form-input" style="font-size:22px;font-weight:600" type="text" inputmode="decimal" id="mAmt" value="'+numId(tot)+'" oninput="fmtBal(this)">')
     +fg('Masuk ke rekening','<select class="form-select" id="mAcc">'+S.accounts.filter(a=>a.type!=='cc'&&a.cur===i.cur).map(a=>'<option value="'+a.id+'">'+escH(a.name)+'</option>').join('')+'</select>')+fg('Tanggal','<input class="form-input" type="date" id="mDate" max="'+localISO()+'" value="'+localISO()+'">'),()=>{
       const v=parseFmt(gid('mAmt').value), acc=gid('mAcc').value, d=gid('mDate').value; if(!(v>0)||!d||!acc) return showToast('Isi nominal, rekening, dan tanggal','error'); if(!notFuture(d)) return;
       const t={id:Date.now().toString(),type:'transfer',amt:v,desc:'Cairkan '+i.name,note:'',acc:'dep_'+id,toAcc:acc,cat:null,date:d,invId:id,invV:-(i.val||0),invC:-(i.cost||0)};
-      S.transactions.push(t); invMove(t,1); donePlan('Deposito dicairkan');
+      i.noTax=gid('mTax').value==='0'; S.transactions.push(t); invMove(t,1); donePlan('Deposito dicairkan');
     });
+  matureTax=()=>{ const b=depNet(i,gid('mTax').value==='0'); gid('mB').textContent=fmtC(b,i.cur); gid('mAmt').value=numId(Math.round((i.val||0)+b)); };
 }
 function rollover(id){
-  const i=S.investments.find(x=>x.id===id), n=Math.round(depNet(i)), len=i.depOpen&&i.depDue?span(i.depOpen,i.depDue)-1:30;
-  planSheet('Perpanjang '+i.name,fg('Bunga bersih','<select class="form-select" id="oB"><option value="1">Ditambahkan ke pokok ('+fmtC(n,i.cur)+')</option><option value="0">Tidak ditambahkan</option></select>','Kalau bunga masuk ke rekening, catat sebagai Pemasukan.')
-    +'<div class="two-col">'+fg('Jatuh tempo baru','<input class="form-input" type="date" id="oD" value="'+addDays(i.depDue,len)+'">')+fg('Bunga per tahun (%)','<input class="form-input" type="text" inputmode="decimal" id="oR" value="'+(i.depRate||'')+'" oninput="fmtDepRate(this)">')+'</div>',()=>{
+  const i=S.investments.find(x=>x.id===id), len=i.depOpen&&i.depDue?span(i.depOpen,i.depDue)-1:30, B=no=>Math.round(depNet(i,no)), opt=no=>'Ditambahkan ke pokok ('+fmtC(B(no),i.cur)+')';
+  planSheet('Perpanjang '+i.name,fg('Pajak bunga periode ini',taxSel('oT0',i.noTax,'rollTax()'))
+    +fg('Bunga','<select class="form-select" id="oB" onchange="rollTax()"><option value="1">'+opt(i.noTax)+'</option><option value="0">Tidak ditambahkan</option></select>','Kalau bunga masuk ke rekening, catat sebagai Pemasukan.')
+    +'<div class="two-col">'+fg('Jatuh tempo baru','<input class="form-input" type="date" id="oD" value="'+addDays(i.depDue,len)+'">')+fg('Bunga per tahun (%)','<input class="form-input" type="text" inputmode="decimal" id="oR" value="'+(i.depRate||'')+'" oninput="fmtDepRate(this)">')+'</div>'
+    +fg('Pajak bunga periode baru',taxSel('oT1',i.noTax,'this._m=true'),'<span id="oH"></span>'),()=>{
       const d=gid('oD').value; if(!d||d<=i.depDue) return showToast('Jatuh tempo baru harus setelah yang lama','error');
-      if(gid('oB').value==='1') i.val=(i.val||0)+n; i.depOpen=i.depDue; i.depDue=d; i.depRate=pctVal(gid('oR').value); donePlan('Deposito diperpanjang');
+      if(gid('oB').value==='1') i.val=(i.val||0)+B(gid('oT0').value==='0'); i.noTax=gid('oT1').value==='0'; i.depOpen=i.depDue; i.depDue=d; i.depRate=pctVal(gid('oR').value); donePlan('Deposito diperpanjang');
     });
+  rollTax=()=>{ const no=gid('oT0').value==='0', v=(i.val||0)+(gid('oB').value==='1'?B(no):0), e=gid('oT1'), over=no&&i.cur==='IDR'&&smallDep(i.val||0,i.cur)&&v>7.5e6;
+    gid('oB').options[0].textContent=opt(no); if(!e._m) e.value=no&&!over?'0':'1';
+    gid('oH').textContent=over?'Pokok baru '+fmtC(v,i.cur)+', sudah lewat Rp7,5 juta. Umumnya bunganya mulai dipotong pajak.':'Pokok baru '+fmtC(v,i.cur)+'.'; };
+  rollTax();
 }
 
 // ============================================================
