@@ -653,6 +653,7 @@ html{background:var(--bg);}
 #trk,#trk text{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
 #freshB{display:none;margin:18px 0 6px;}body.fresh #trk,body.fresh .rng,body.fresh .lb2 .gl.tb,body.fresh .duo[onclick]{display:none;}body.fresh #freshB{display:inline-flex;}body.fresh #page-dashboard .bd{min-height:70vh;}
 .thm{margin-bottom:26px;}.thm .seg{margin:6px 0 0;}.thm .seg button{height:42px;}
+.sheet>.btn-danger{margin-bottom:12px;}.ccf+.ccf{margin-top:14px;}.ccn{font-size:17px;font-weight:650;margin:0 4px 10px;}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}
 </style>
 </head>
@@ -1010,9 +1011,10 @@ html{background:var(--bg);}
       </select>
     </div>
   </div>
-  <div class="form-group"><label class="form-label" id="newAccBalL" for="newAccBal">Saldo sekarang</label><input class="form-input" type="text" inputmode="decimal" id="newAccBal" placeholder="0" oninput="fmtBal(this)"></div>
+  <div class="form-group"><label class="form-label" id="newAccBalL" for="newAccBal">Saldo sekarang</label><input class="form-input" type="text" inputmode="decimal" id="newAccBal" data-k="t" placeholder="0" oninput="newAccSync(this)"></div>
   <div class="two-col" id="newAccCC" style="display:none">
-    <div class="form-group"><label class="form-label" for="newAccLim">Limit kartu</label><input class="form-input" type="text" inputmode="numeric" id="newAccLim" placeholder="0" oninput="fmtBal(this)"></div>
+    <div class="form-group"><label class="form-label" for="newAccLim">Limit kartu</label><input class="form-input" type="text" inputmode="numeric" id="newAccLim" data-k="l" placeholder="0" oninput="ccSync(this)"></div>
+    <div class="form-group"><label class="form-label" for="newAccRem">Sisa limit</label><input class="form-input" type="text" inputmode="decimal" id="newAccRem" data-k="r" placeholder="0" oninput="ccSync(this)"></div>
     <div class="form-group"><label class="form-label" for="newAccDue">Jatuh tempo (1-31)</label><input class="form-input" type="number" inputmode="numeric" min="1" max="31" id="newAccDue"></div>
   </div>
   <button class="btn-primary" onclick="saveNewAcc()">Tambah</button>
@@ -1698,7 +1700,7 @@ function openAccEdit(id){
   editAccId=id;
   const a=getAcc(id);
   document.getElementById('accTitle').textContent=a.name;
-  const isCC=a.type==='cc';
+  const isCC=a.type==='cc'; gid('accBody').classList.toggle('ccf',isCC); gid('accBody').dataset.u='';
   // build form WITHOUT nested template literals
   let bodyHTML='<div class="form-group"><label class="form-label">Nama rekening</label><input class="form-input" type="text" id="aeN" value="'+escH(a.name)+'"></div>';
   bodyHTML+='<div class="two-col">';
@@ -1707,11 +1709,11 @@ function openAccEdit(id){
   ['IDR','USD','SGD'].forEach(c=>{ bodyHTML+='<option value="'+c+'"'+(a.cur===c?' selected':'')+'>'+c+'</option>'; });
   bodyHTML+='</select></div>';
   const bv=balShown(a,computeBals());
-  bodyHTML+='<div class="form-group"><label class="form-label">'+(isCC?'Tagihan sekarang':'Saldo sekarang')+'</label><input class="form-input" type="text" inputmode="decimal" id="aeB" onfocus="zeroFocus(this)" onblur="zeroBlur(this)" data-old="'+bv+'" value="'+bv+'" oninput="fmtBal(this)"></div>';
+  bodyHTML+='<div class="form-group"><label class="form-label">'+(isCC?'Tagihan sekarang':'Saldo sekarang')+'</label><input class="form-input" type="text" inputmode="decimal" id="aeB" data-k="t" onfocus="zeroFocus(this)" onblur="zeroBlur(this)" data-old="'+bv+'" value="'+bv+'" oninput="'+(isCC?'ccSync':'fmtBal')+'(this)"></div>';
   bodyHTML+='</div>';
   if(isCC){
     bodyHTML+='<div class="form-group"><label class="form-label">4 digit terakhir (opsional)</label><input class="form-input" type="text" inputmode="numeric" maxlength="4" id="aeL4" value="'+escH(a.last4||'')+'" oninput="this.value=this.value.replace(/\\D/g,\'\')"></div><button class="btn-ghost" style="width:100%;background:var(--s2);margin-bottom:14px" onclick="closeSheet(\'accOvl\');openCardImg(\''+a.id+'\')">Pasang gambar kartu</button>';
-    bodyHTML+='<div class="form-group"><label class="form-label">Limit kartu</label><input class="form-input" type="text" inputmode="numeric" id="aeLim" value="'+(a.ccLimit||0).toLocaleString('id-ID')+'" oninput="fmtAmt(this)"></div>';
+    bodyHTML+='<div class="two-col"><div class="form-group"><label class="form-label">Limit kartu</label><input class="form-input" type="text" inputmode="numeric" id="aeLim" data-k="l" placeholder="0" value="'+(a.ccLimit?a.ccLimit.toLocaleString('id-ID'):'')+'" oninput="ccSync(this)"></div><div class="form-group"><label class="form-label">Sisa limit</label><input class="form-input" type="text" inputmode="decimal" id="aeRem" data-k="r" placeholder="0" value="'+(a.ccLimit?Math.max(a.ccLimit-(parseFmt(bv)||0),0).toLocaleString('id-ID',{maximumFractionDigits:2}):'')+'" oninput="ccSync(this)"></div></div>';
     bodyHTML+='<div class="two-col">';
     bodyHTML+='<div class="form-group"><label class="form-label">Jatuh tempo (1-31)</label><input class="form-input" type="number" inputmode="numeric" min="1" max="31" id="aeDue" value="'+(a.dueDate||'')+'"></div>';
     bodyHTML+='<div class="form-group"><label class="form-label">Cetak tagihan (1-31)</label><input class="form-input" type="number" inputmode="numeric" min="1" max="31" id="aeStmt" value="'+(a.stmtDate||'')+'"></div>';
@@ -1730,6 +1732,7 @@ function openAccEdit(id){
 function saveAcc(){
   const i=S.accounts.findIndex(a=>a.id===editAccId); if(i===-1) return;
   if(S.accounts[i].type==='cc') for(const f of ['aeDue','aeStmt']){ const v=gid(f).value; if(v&&!(+v>=1&&+v<=31)) return showToast('Tanggal harus 1 sampai 31','error'); }
+  if(S.accounts[i].type==='cc'&&ccBad(gid('accBody'))) return;
   S.accounts[i].name=document.getElementById('aeN').value.trim()||S.accounts[i].name;
   S.accounts[i].cur=document.getElementById('aeCur').value;
   applyBal(S.accounts[i],document.getElementById('aeB'),computeBals());
@@ -1761,17 +1764,19 @@ function deleteAcc(){
 // ADD ACCOUNT
 // ============================================================
 function openAddAcc(){
-  ['newAccName','newAccBal','newAccLim','newAccDue'].forEach(k=>gid(k).value=''); gid('newAccType').value='saving'; gid('newAccCur').value='IDR'; newAccUI();
+  ['newAccName','newAccBal','newAccLim','newAccRem','newAccDue'].forEach(k=>gid(k).value=''); { const w=gid('newAccBal').closest('.sheet'); w.classList.add('ccf'); w.dataset.u=''; } gid('newAccType').value='saving'; gid('newAccCur').value='IDR'; newAccUI();
   selColor=PALETTE[0];
   renderColorPicker('newAccColors', selColor);
   openSheet('addAccOvl');
 }
 function newAccUI(){ const c=gid('newAccType').value==='cc'; gid('newAccCC').style.display=c?'grid':'none'; gid('newAccBalL').textContent=c?'Tagihan terpakai sekarang':'Saldo sekarang'; }
+function newAccSync(el){ gid('newAccType').value==='cc'?ccSync(el):fmtBal(el); }
 function saveNewAcc(){
   const name=gid('newAccName').value.trim(), type=gid('newAccType').value, cc=type==='cc', v=parseFmt(gid('newAccBal').value), due=gid('newAccDue').value;
   if(!name) return showToast('Nama rekening wajib diisi','error');
   if(S.accounts.some(a=>a.name.toLowerCase()===name.toLowerCase())) return showToast('Nama itu sudah dipakai','error');
   if(cc&&due&&!(+due>=1&&+due<=31)) return showToast('Tanggal harus 1 sampai 31','error');
+  if(cc&&ccBad(gid('newAccBal').closest('.sheet'))) return;
   S.accounts.push({id:'acc_'+Date.now(),name,type,cur:gid('newAccCur').value,color:'#17553A',init:cc?-v:v,balD:localISO(),balT:Date.now(),ccLimit:cc?parseFmt(gid('newAccLim').value):0,dueDate:cc?due:''});
   saveState(); closeSheet('addAccOvl'); render(); showToast('Rekening ditambahkan');
 }
@@ -1940,6 +1945,7 @@ function closeSheet(id){
   if(!document.querySelector('.overlay.open:not(.closing)')){ document.body.classList.remove('sheet-on'); gid('app').inert=false; document.querySelector('.bottom-nav').inert=false; }
   o._t=setTimeout(()=>{ o.classList.remove('open','closing'); o.querySelector('.sheet').style.transform=''; },REDUCE?0:280);
 }
+document.querySelectorAll('.sheet>.btn-danger').forEach(d=>{ const p=d.parentElement.querySelector(':scope>.btn-primary'); if(p) p.before(d); });
 // Tarik sheet ke bawah untuk menutup, seperti di iOS
 addEventListener('DOMContentLoaded',()=>document.querySelectorAll('.overlay').forEach(o=>{
   const sh=o.querySelector('.sheet'); let y0=null,dy=0;
@@ -2182,17 +2188,28 @@ function applyBal(a,el,bals){
   a.init=want; a.balD=localISO(); a.balT=Date.now();
   return true;
 }
+// Isi dua dari tiga: limit, sisa limit, tagihan. Yang ketiga dihitung sendiri.
+function ccSync(el){
+  fmtBal(el); const w=el.closest('.ccf'), g=k=>w.querySelector('[data-k='+k+']'), L=g('l'), R=g('r'), T=g('t'), k=el.dataset.k, num=e=>parseFmt(e.value)||0, sh=v=>Math.max(v,0).toLocaleString('id-ID',{maximumFractionDigits:2});
+  if(k!=='l') w.dataset.u=k;
+  const lim=num(L); if(w.dataset.u==='r'){ if(R.value!=='') T.value=sh(lim-num(R)); } else R.value=lim?sh(lim-num(T)):'';
+}
+function ccBad(w){ const g=k=>parseFmt(w.querySelector('[data-k='+k+']').value)||0; if(w.dataset.u==='r'&&g('r')>g('l')){ showToast(g('l')?'Sisa limit melebihi limit kartu':'Isi limit kartunya dulu','error'); return true; } return false; }
 function openBalances(){
   if(!S.accounts.length) return showToast('Belum ada rekening','error');
   const bals=computeBals();
   const one=a=>{ const v=balShown(a,bals);
     return fg(escH(a.name)+(a.type==='cc'?' - tagihan':''),'<div class="amt-wrap"><div class="amt-prefix">'+(CSYM[a.cur]||a.cur)+'</div><input class="form-input amt-input" type="text" inputmode="decimal" data-acc="'+a.id+'" data-old="'+v+'" value="'+v+'" onfocus="zeroFocus(this)" onblur="zeroBlur(this)" oninput="fmtBal(this)"></div>'); };
+  const card=a=>{ const v=balShown(a,bals), L=a.ccLimit||0, sh=n=>n.toLocaleString('id-ID',{maximumFractionDigits:2}), q=(k,x,m)=>'<input class="form-input'+(m?' amt-input':'')+'" type="text" inputmode="decimal" data-k="'+k+'" '+(k==='t'?'data-acc="'+a.id+'" data-old="'+v+'"':'data-'+(k==='l'?'lim':'rem')+'="'+a.id+'"')+' placeholder="0" value="'+x+'" onfocus="zeroFocus(this)"'+(k==='t'?' onblur="zeroBlur(this)"':'')+' oninput="ccSync(this)">';
+    return '<div class="ccf"><div class="ccn">'+escH(a.name)+'</div><div class="two-col">'+fg('Limit kartu',q('l',L?sh(L):''))+fg('Sisa limit',q('r',L?sh(Math.max(L-(parseFmt(v)||0),0)):''))+'</div>'+fg('Tagihan terpakai','<div class="amt-wrap"><div class="amt-prefix">'+(CSYM[a.cur]||a.cur)+'</div>'+q('t',v,1)+'</div>')+'</div>'; };
   const bank=S.accounts.filter(a=>a.type!=='cc'), cc=S.accounts.filter(a=>a.type==='cc');
   planSheet('Perbarui saldo','<div class="pl-sub" style="margin-bottom:14px">Isi angka sesuai aplikasi bank Anda saat ini. Penyesuaian tidak dihitung sebagai pemasukan atau pengeluaran.</div>'
     +bank.map(one).join('')
-    +(cc.length?'<div class="section-divider"></div><div class="pl-sub" style="margin-bottom:12px">Kartu kredit: isi total tagihan terpakai, bukan sisa limit.</div>'+cc.map(one).join(''):''),()=>{
-      const now=computeBals(); let n=0;
-      document.querySelectorAll('#planBody [data-acc]').forEach(el=>{ if(applyBal(S.accounts.find(a=>a.id===el.dataset.acc),el,now)) n++; });
+    +(cc.length?'<div class="section-divider"></div><div class="pl-sub" style="margin-bottom:12px">Kartu kredit: isi limit dan sisa limit, tagihannya terhitung sendiri. Kalau tahu tagihannya, isi langsung di kolom tagihan.</div>'+cc.map(card).join(''):''),()=>{
+      const W=[...document.querySelectorAll('#planBody .ccf')]; if(W.some(ccBad)) return;
+      const now=computeBals(); let n=0; const ch=new Set();
+      document.querySelectorAll('#planBody [data-lim]').forEach(el=>{ const c=S.accounts.find(a=>a.id===el.dataset.lim), v=parseFmt(el.value)||0; if(v!==(c.ccLimit||0)){ c.ccLimit=v; ch.add(c.id); } });
+      document.querySelectorAll('#planBody [data-acc]').forEach(el=>{ if(applyBal(S.accounts.find(a=>a.id===el.dataset.acc),el,now)) ch.add(el.dataset.acc); }); n=ch.size;
       donePlan(n?n+' saldo diperbarui':'Tidak ada perubahan');
     });
 }
@@ -2851,8 +2868,9 @@ function applyTheme(){
   gid('thmSeg').querySelectorAll('button').forEach(b=>{ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
 }
 function setTheme(t){ S.theme=t; saveState(); applyTheme(); }
+setInterval(()=>{ if(!document.hidden&&page==='dashboard'&&gid('hdate').textContent!==greet()){ headUI(); gid('ltitle').textContent=gid('cbar').textContent=greet(); } },30000);
 let DAY=localISO();
-document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; const n=new Date(); if(DAY!==localISO()){ if(DAY.slice(0,7)!==localISO().slice(0,7)){ curMonth=n.getMonth(); curYear=n.getFullYear(); } DAY=localISO(); if(TRK) TRK.key=''; } if(page==='dashboard') gid('ltitle').textContent=gid('cbar').textContent=greet(); if(!document.querySelector('.overlay.open')) render(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; const n=new Date(); if(DAY!==localISO()){ if(DAY.slice(0,7)!==localISO().slice(0,7)){ curMonth=n.getMonth(); curYear=n.getFullYear(); } DAY=localISO(); if(TRK) TRK.key=''; } headUI(); if(page==='dashboard') gid('ltitle').textContent=gid('cbar').textContent=greet(); if(!document.querySelector('.overlay.open')) render(); });
 
 // ============================================================
 // INIT
