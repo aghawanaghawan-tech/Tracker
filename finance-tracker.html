@@ -654,6 +654,10 @@ html{background:var(--bg);}
 #freshB{display:none;margin:18px 0 6px;}body.fresh #trk,body.fresh .rng,body.fresh .lb2 .gl.tb,body.fresh .duo[onclick]{display:none;}body.fresh #freshB{display:inline-flex;}body.fresh #page-dashboard .bd{min-height:70vh;}
 .thm{margin-bottom:26px;}.thm .seg{margin:6px 0 0;}.thm .seg button{height:42px;}
 .sheet>.btn-danger{margin-bottom:12px;}.ccf+.ccf{margin-top:14px;}.ccn{font-size:17px;font-weight:650;margin:0 4px 10px;}
+.pf{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;}.pf>*{border:0;border-top:1px solid rgba(255,255,255,.28);background:none;color:#fff;text-align:left;padding:10px 0 4px;font:inherit;min-width:0;display:flex;flex-direction:column;align-items:flex-start;}.pf button{cursor:pointer;}
+.pf span{font-size:14px;color:rgba(255,255,255,.84);}.pf b{font-family:var(--num);font-size:21px;font-weight:700;letter-spacing:-.03em;margin:2px 0;white-space:nowrap;}.pf small{font-size:13px;line-height:1.3;color:rgba(255,255,255,.8);}.pf button small{text-decoration:underline;text-underline-offset:3px;}
+@media(max-width:350px){.pf b{font-size:18px;}}
+.ry,.rl{display:flex;justify-content:space-between;align-items:center;gap:12px;}.ry{font-size:20px;font-weight:700;padding:14px 0 8px;border-bottom:1px solid var(--border);}.ry b,.rl>b{font-family:var(--num);white-space:nowrap;flex:none;}.rl{padding:11px 0;border-bottom:.5px solid var(--border);}.rl>b{font-size:17px;font-weight:650;}.rl div{min-width:0;}.rl div b{display:block;font-size:17px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.rl span{font-size:14px;color:var(--t2);}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}
 </style>
 </head>
@@ -768,7 +772,7 @@ html{background:var(--bg);}
 </div>
 
 <div class="page" id="page-invest">
-  <div class="scene"><div class="big" id="invBig"></div><div class="sub2" id="invGain" style="min-height:0"></div><div class="map" id="invMap"></div></div>
+  <div class="scene"><div class="big" id="invBig"></div><div id="invGain"></div><div class="map" id="invMap"></div></div>
   <div class="bd">
   <div class="card" id="invPlan"></div>
   <div class="section-hdr hrow">Portofolio<button class="lnk" onclick="openVals()">Perbarui nilai</button></div>
@@ -2431,10 +2435,22 @@ function setInvDelta(t,v){ const i=S.investments.find(x=>x.id===t.invId); t.invC
 function conv(amt,from,to){ return from===to?amt:toIDR(amt,from)/toIDR(1,to); }
 function contrib(ym){ return S.transactions.reduce((s,t)=>s+(ymOf(t.date)===ym&&(t.type==='transfer'&&String(t.toAcc).startsWith('dep_')||t.type==='out'&&t.cat==='investasi')?txIDR(t):0),0); }
 function depNet(i,no){ if(!i.depOpen||!i.depDue||!i.depRate) return 0; const d=(Date.parse(i.depDue)-Date.parse(i.depOpen))/864e5; return d>0?(i.val||i.cost||0)*i.depRate/100*d/365*((no===undefined?i.noTax:no)?1:.8):0; }
+// Keuntungan yang sudah diterima: uang masuk dikurangi modal yang ikut keluar, ditambah bunga yang dibayar ke rekening
+function realized(id){
+  return S.transactions.filter(t=>t.invId&&t.type==='transfer'&&t.acc==='dep_'+t.invId&&(!id||t.invId===id)&&(t.invC<0||t.bunga)).map(t=>({t,g:toIDR(t.amt+(t.invC||0),accCur(t.acc)),c:toIDR(-(t.invC||0),accCur(t.acc)),n:getAcc(t.acc).name}))
+    .sort((a,b)=>b.t.date.localeCompare(a.t.date));
+}
+function openRealized(){
+  const R=realized(), pf=v=>(v>=1&&!S.hide?'+':'')+fmtC(v,'IDR'), Y=[...new Set(R.map(x=>x.t.date.slice(0,4)))];
+  planSheet('Sudah direalisasi',R.length?Y.map(y=>{ const Q=R.filter(x=>x.t.date.startsWith(y)), g=Q.reduce((s,x)=>s+x.g,0);
+      return '<div class="ry"><span>'+y+'</span><b>'+pf(g)+'</b></div>'+Q.map(x=>'<div class="rl"><div><b>'+escH(x.n)+'</b><span>'+(x.t.bunga?'Bunga':'Dicairkan, modal '+shortIDR(x.c))+', '+fmtDate(x.t.date)+'</span></div><b class="'+(x.g<=-1?'red':'')+'">'+pf(x.g)+'</b></div>').join(''); }).join('')
+    :'<div class="info">Belum ada investasi yang dicairkan. Setelah deposito cair atau saham dijual, keuntungannya pindah ke sini.</div>',null);
+}
 function renderInv(){
   const I=S.investments, V=i=>toIDR(i.val||0,i.cur), tot=I.reduce((s,i)=>s+V(i),0), cost=I.reduce((s,i)=>s+toIDR(i.cost||0,i.cur),0), g=tot-cost;
   gid('invBig').innerHTML=bigIDR(tot);
-  gid('invGain').innerHTML=I.length?'Hasil <b>'+(g>0&&!S.hide?'+':'')+shortIDR(g)+(cost?' ('+(g/cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'%)':'')+'</b> dari modal '+shortIDR(cost):'';
+  const R=realized(), rt=R.reduce((s,x)=>s+x.g,0), pf=v=>(v>=1&&!S.hide?'+':'')+shortIDR(v);
+  gid('invGain').innerHTML=I.length||R.length?'<div class="pf"><div><span>Belum direalisasi</span><b>'+pf(g)+'</b><small>'+(cost?(g>0?'+':'')+(g/cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'% dari modal '+shortIDR(cost):'Tidak ada investasi berjalan')+'</small></div><button onclick="openRealized()"><span>Sudah direalisasi</span><b>'+pf(rt)+'</b><small>'+(R.length?'Lihat rincian':'Belum ada yang cair')+'</small></button></div>':'';
   const by={}; I.forEach(i=>{ by[i.type]=(by[i.type]||0)+V(i); });
   const T=Object.entries(by).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
   renderMap(T,tot);
@@ -2445,9 +2461,9 @@ function renderInv(){
     return '<div class="acc-item" onclick="openInv(\''+i.id+'\')"><div class="mono">'+ico(INV_IC[i.type]||INV_IC.lainnya)+'</div><div class="acc-info"><div class="acc-name">'+escH(i.name)+'</div><div class="acc-sub">'+(dl!==null?(dl<0?'<span class="red">Sudah jatuh tempo</span>':'Jatuh tempo '+shortDay(i.depDue).replace(/^.*?, /,'')):(INV_LBL[i.type]||'Lainnya'))+(tot?', '+Math.round(V(i)/tot*100)+'%':'')+'</div></div><div class="acc-right"><div class="acc-bal">'+fmtIDR(V(i))+'</div><div class="df">'+(i.type==='deposito'?(i.depRate||0).toLocaleString('id-ID')+'% per tahun':i.cost?(p>=0?'+':'')+(p/i.cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'%':'')+'</div></div></div>'; }).join(''):'';
 }
 function openInv(id){
-  const i=S.investments.find(x=>x.id===id), p=(i.val||0)-(i.cost||0), n=depNet(i);
+  const i=S.investments.find(x=>x.id===id), p=(i.val||0)-(i.cost||0), n=depNet(i), rz=realized(id).reduce((s,x)=>s+x.g,0);
   planSheet(i.name,'<div class="kv"><div>Nilai<b>'+fmtC(i.val||0,i.cur)+'</b></div><div>Modal<b>'+fmtC(i.cost||0,i.cur)+'</b></div>'
-    +(i.type==='deposito'?'<div>Jatuh tempo<b>'+(i.depDue?fmtDate(i.depDue):'-')+'</b></div><div>'+(i.noTax?'Perkiraan bunga, tanpa pajak':'Perkiraan bunga bersih')+'<b>'+fmtC(n,i.cur)+'</b></div>':'<div>Hasil<b class="'+(p<0?'red':'green')+'">'+fmtC(p,i.cur)+'</b></div><div>Persentase<b>'+(i.cost?(p/i.cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'%':'-')+'</b></div>')
+    +(i.type==='deposito'?'<div>Jatuh tempo<b>'+(i.depDue?fmtDate(i.depDue):'-')+'</b></div><div>'+(i.noTax?'Perkiraan bunga, tanpa pajak':'Perkiraan bunga bersih')+'<b>'+fmtC(n,i.cur)+'</b></div>':'<div>Belum direalisasi<b class="'+(p<0?'red':'green')+'">'+fmtC(p,i.cur)+'</b></div><div>Persentase<b>'+(i.cost?(p/i.cost*100).toLocaleString('id-ID',{maximumFractionDigits:1})+'%':'-')+'</b></div>')+(i.type==='deposito'&&Math.abs(p)>=1?'<div>Belum direalisasi<b>'+fmtC(p,i.cur)+'</b></div>':'')+(Math.abs(rz)>=1?'<div>Sudah direalisasi<b class="'+(rz<0?'red':'green')+'">'+fmtC(rz,'IDR')+'</b></div>':'')
     +'</div>'+(i.type==='deposito'&&i.depDue&&(i.val||0)>0?'<div class="info" style="margin-top:14px">'+(dayDiff(i.depDue)<=0?'Deposito ini sudah jatuh tempo.':'Cair '+dayDiff(i.depDue)+' hari lagi.')+'</div><div class="acts" style="margin-top:0"><button class="btn-set" onclick="matureOut(\''+id+'\')">Cairkan beserta bunga</button><button class="btn-ghost" onclick="rollover(\''+id+'\')">Perpanjang</button></div>':'')+'<div class="acts"><button class="btn-set" onclick="openDep(\''+id+'\',1)">Setor</button><button class="btn-ghost" style="background:var(--s2)" onclick="openDep(\''+id+'\',-1)">Cairkan</button><button class="btn-ghost" style="background:var(--s2)" onclick="closeSheet(\'planOvl\');openEditInv(\''+id+'\')">Ubah</button></div>',null);
 }
 function pickDep(){
@@ -2567,7 +2583,7 @@ function lvMonthly(){
 // ============================================================
 // Kosongkan angka 0 bawaan supaya tidak menempel pada angka yang diketik
 function zeroBlur(el){ if(!el.value) el.value='0'; }
-function zeroFocus(el){ if(el.value==='0') el.value=''; else setTimeout(()=>el.select(),0); }
+function zeroFocus(el){ if(el.value==='0') el.value=''; else { const v=el.value; setTimeout(()=>{ if(el.value===v&&document.activeElement===el) el.select(); },0); } }
 function isFresh(){ return !S.transactions.length&&!S.investments.length&&!S.loans.length&&S.accounts.every(a=>!a.init); }
 function heroTap(){ isFresh()?openBalances():openScale(); }
 function ymBack(k){ const n=new Date(), d=new Date(n.getFullYear(),n.getMonth()-k,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
@@ -2701,16 +2717,18 @@ function matureOut(id){
   matureTax=()=>{ const b=depNet(i,gid('mTax').value==='0'); gid('mB').textContent=fmtC(b,i.cur); gid('mAmt').value=numId(Math.round((i.val||0)+b)); };
 }
 function rollover(id){
-  const i=S.investments.find(x=>x.id===id), len=i.depOpen&&i.depDue?span(i.depOpen,i.depDue)-1:30, B=no=>Math.round(depNet(i,no)), opt=no=>'Ditambahkan ke pokok ('+fmtC(B(no),i.cur)+')';
+  const i=S.investments.find(x=>x.id===id), len=i.depOpen&&i.depDue?span(i.depOpen,i.depDue)-1:30, B=no=>Math.round(depNet(i,no)), PA=S.accounts.filter(a=>a.type!=='cc'&&a.cur===i.cur), opt=no=>'Ditambahkan ke pokok ('+fmtC(B(no),i.cur)+')';
   planSheet('Perpanjang '+i.name,fg('Pajak bunga periode ini',taxSel('oT0',i.noTax,'rollTax()'))
-    +fg('Bunga','<select class="form-select" id="oB" onchange="rollTax()"><option value="1">'+opt(i.noTax)+'</option><option value="0">Tidak ditambahkan</option></select>','Kalau bunga masuk ke rekening, catat sebagai Pemasukan.')
+    +fg('Bunga','<select class="form-select" id="oB" onchange="rollTax()"><option value="1">'+opt(i.noTax)+'</option>'+(PA.length?'<option value="2">Masuk ke rekening</option>':'')+'<option value="0">Tidak dicatat</option></select>')+'<div id="oAw" style="display:none">'+fg('Masuk ke rekening','<select class="form-select" id="oA">'+PA.map(a=>'<option value="'+a.id+'">'+escH(a.name)+'</option>').join('')+'</select>')+'</div>'
     +'<div class="two-col">'+fg('Jatuh tempo baru','<input class="form-input" type="date" id="oD" value="'+addDays(i.depDue,len)+'">')+fg('Bunga per tahun (%)','<input class="form-input" type="text" inputmode="decimal" id="oR" value="'+(i.depRate||'')+'" oninput="fmtDepRate(this)">')+'</div>'
     +fg('Pajak bunga periode baru',taxSel('oT1',i.noTax,'this._m=true'),'<span id="oH"></span>'),()=>{
       const d=gid('oD').value; if(!d||d<=i.depDue) return showToast('Jatuh tempo baru harus setelah yang lama','error');
-      if(gid('oB').value==='1') i.val=(i.val||0)+B(gid('oT0').value==='0'); i.noTax=gid('oT1').value==='0'; i.depOpen=i.depDue; i.depDue=d; i.depRate=pctVal(gid('oR').value); donePlan('Deposito diperpanjang');
+      if(gid('oB').value==='1') i.val=(i.val||0)+B(gid('oT0').value==='0');
+      const bg=B(gid('oT0').value==='0'); if(gid('oB').value==='2'&&bg>0) S.transactions.push({id:Date.now().toString(),type:'transfer',amt:bg,desc:'Bunga '+i.name,note:'',acc:'dep_'+id,toAcc:gid('oA').value,cat:null,date:i.depDue<localISO()?i.depDue:localISO(),invId:id,invV:0,invC:0,bunga:1});
+      i.noTax=gid('oT1').value==='0'; i.depOpen=i.depDue; i.depDue=d; i.depRate=pctVal(gid('oR').value); donePlan('Deposito diperpanjang');
     });
   rollTax=()=>{ const no=gid('oT0').value==='0', v=(i.val||0)+(gid('oB').value==='1'?B(no):0), e=gid('oT1'), over=no&&i.cur==='IDR'&&smallDep(i.val||0,i.cur)&&v>7.5e6;
-    gid('oB').options[0].textContent=opt(no); if(!e._m) e.value=no&&!over?'0':'1';
+    gid('oAw').style.display=gid('oB').value==='2'?'block':'none'; gid('oB').options[0].textContent=opt(no); if(!e._m) e.value=no&&!over?'0':'1';
     gid('oH').textContent=over?'Pokok baru '+fmtC(v,i.cur)+', sudah lewat Rp7,5 juta. Umumnya bunganya mulai dipotong pajak.':'Pokok baru '+fmtC(v,i.cur)+'.'; };
   rollTax();
 }
